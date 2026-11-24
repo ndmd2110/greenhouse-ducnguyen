@@ -5,7 +5,7 @@ from typing import Optional
 from uuid import UUID
 
 from src.domain.actuators.errors import IllegalTransitionError
-from src.domain.actuators.state import INITIAL_STATE, StateSpec, get_spec
+from src.domain.actuators.state import INITIAL_STATE, StateSpec, commands_for, get_spec
 
 
 class ActuatorContext:
@@ -31,8 +31,9 @@ class ActuatorContext:
         self._spec = target_spec
         self.updated_at = now or datetime.now(timezone.utc)
 
-    def allowed_commands(self) -> list[str]:
-        return list(self._spec.commands)
+    def allowed_commands(self, device_type: Optional[str] = None) -> list[str]:
+        """Commands legal right now. Pass device_type so a light gets light commands (Phase 10)."""
+        return commands_for(self._spec, device_type)
 
     def allowed_targets(self) -> list[str]:
         return sorted(self._spec.next_states)

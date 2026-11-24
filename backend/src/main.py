@@ -12,6 +12,7 @@ from fastapi.responses import HTMLResponse
 from src.application.readings.sampler import SimulationSampler
 from src.application.readings.service import ReadingIngest
 from src.infrastructure.adapters.sensors.selector import select_sensor_port
+from src.infrastructure.event_wiring import build_event_bus
 from src.infrastructure.persistence.base import Base, SessionLocal, engine
 from src.infrastructure.persistence.device_repository import DeviceRepository
 from src.infrastructure.persistence.reading_repository import ReadingRepository
@@ -23,6 +24,8 @@ from src.interfaces.api.locations import router as locations_router
 from src.interfaces.api.automation import router as automation_router
 from src.interfaces.api.overview import router as overview_router
 from src.interfaces.api.actuators import router as actuators_router
+from src.interfaces.api.commands import router as commands_router
+from src.interfaces.api.alerts import router as alerts_router
 
 
 logger = logging.getLogger(__name__)
@@ -33,7 +36,7 @@ def _sample_tick() -> None:
     # Own session per tick: do not reuse a request-scoped get_db session here.
     with SessionLocal() as session:
         devices, readings = DeviceRepository(session), ReadingRepository(session)
-        ingest = ReadingIngest(devices, readings, select_sensor_port)
+        ingest = ReadingIngest(devices, readings, select_sensor_port, build_event_bus(session))
         SimulationSampler(devices, readings, ingest, select_sensor_port).run_once(
             datetime.now(timezone.utc)
         )
@@ -89,6 +92,8 @@ app.include_router(locations_router)
 app.include_router(automation_router)
 app.include_router(overview_router)
 app.include_router(actuators_router)
+app.include_router(commands_router)
+app.include_router(alerts_router)
 # 3. Health check
 @app.get("/health")
 def health_check():

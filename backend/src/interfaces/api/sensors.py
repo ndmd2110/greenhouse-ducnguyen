@@ -10,7 +10,9 @@ from src.application.readings.service import ReadingIngest
 from src.application.sensors.service import SensorService
 from src.domain.sensors.errors import DeviceNotFoundError, SensorReadError
 from src.infrastructure.adapters.sensors.selector import select_sensor_port
+from src.domain.events.bus import EventBus
 from src.infrastructure.persistence.base import get_db
+from src.interfaces.api.dependencies import get_event_bus
 from src.infrastructure.persistence.device_repository import DeviceRepository
 from src.infrastructure.persistence.reading_repository import ReadingRepository
 
@@ -32,8 +34,8 @@ class SensorResponse(BaseModel):
     tracking_enabled: bool = True
 
 
-def get_ingest(db: Session = Depends(get_db)) -> ReadingIngest:
-    return ReadingIngest(DeviceRepository(db), ReadingRepository(db), select_sensor_port)
+def get_ingest(db: Session = Depends(get_db), bus: EventBus = Depends(get_event_bus)) -> ReadingIngest:
+    return ReadingIngest(DeviceRepository(db), ReadingRepository(db), select_sensor_port, bus)
 
 
 @router.post("", response_model=SensorResponse, status_code=status.HTTP_201_CREATED)

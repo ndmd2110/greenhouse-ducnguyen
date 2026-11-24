@@ -20,5 +20,5 @@ def map_device_to_dto(device: Device, actuator: Optional[ActuatorContext] = None
         sampling_interval_seconds=device.sampling_interval_seconds,
         tracking_enabled=device.tracking_enabled,
         state=actuator.state if actuator is not None else None,
-        allowed_commands=actuator.allowed_commands() if actuator is not None else [],
+        allowed_commands=actuator.allowed_commands(device.device_type) if actuator is not None else [],
     )

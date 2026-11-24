@@ -134,3 +134,44 @@ class ActuatorExecutionLogRow(Base):
     policy_applied = Column(JSON().with_variant(JSONB(), "postgresql"), nullable=False, default=list)
     message = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+class CommandLogRow(Base):
+    """Phase 10: one row per command attempt (success, failed or rejected)."""
+
+    __tablename__ = "command_log"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    command_type = Column(String(64), nullable=False)
+    device_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("devices.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    payload = Column(JSON().with_variant(JSONB(), "postgresql"), nullable=False, default=dict)
+    status = Column(String(16), nullable=False)
+    error_message = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow, index=True)
+
+
+class AlertRow(Base):
+    """Phase 11: persisted alerts. FKs are nullable and SET NULL so alerts outlive their device/zone."""
+
+    __tablename__ = "alerts"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    location_id = Column(
+        UUID(as_uuid=True), ForeignKey("locations.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    zone_id = Column(
+        UUID(as_uuid=True), ForeignKey("zones.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    device_id = Column(
+        UUID(as_uuid=True), ForeignKey("devices.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    severity = Column(String(16), nullable=False)
+    message = Column(Text, nullable=False)
+    event_type = Column(String(64), nullable=False)
+    status = Column(String(16), nullable=False, default="active", server_default="active")
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow, index=True)
+    acknowledged_at = Column(DateTime(timezone=True), nullable=True)

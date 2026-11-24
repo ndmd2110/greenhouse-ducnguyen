@@ -4,6 +4,8 @@ import { SensorList } from './features/sensors/SensorList'
 import { StrategyPanel } from './features/automation/StrategyPanel'
 import { OverviewPanel } from './components/overview/OverviewPanel'
 import { ExecutionLog } from './components/actuators/ExecutionLog'
+import { CommandPanel } from './components/commands/CommandPanel'
+import { EventFeed } from './components/alerts/EventFeed'
 import './index.css'
 
 function App() {
@@ -27,10 +29,16 @@ function App() {
          <section id="automation">
           <StrategyPanel />
         </section>
+        <section id="events">
+          <EventFeed />
+        </section>
         <section id="overview">
           <OverviewPanel />
         </section>
         <DeviceList />
+        <section id="controls">
+          <CommandPanel />
+        </section>
         <section id="executions">
           <ExecutionLog />
         </section>

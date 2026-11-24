@@ -71,3 +71,9 @@ class ActuatorExecutionService:
 
     def list_recent(self, limit: int = 20) -> list[ExecutionDto]:
         return [_to_dto(r) for r in self._logs.list_recent(limit)]
+
+def build_actuator_port(session: Session, clock: Optional[Callable[[], datetime]] = None) -> ActuatorPort:
+    """Phase 10 entry point: the decorated port (Logging -> MaxRunTime -> Simulation) for one session."""
+    return ActuatorExecutionService(
+        DeviceRepository(session), ExecutionLogRepository(session), ActuatorStateRepository(session), clock=clock
+    ).port

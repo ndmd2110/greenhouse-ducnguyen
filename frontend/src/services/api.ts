@@ -404,3 +404,70 @@ export async function applyActuatorCommand(
   if (!res.ok) throw await readError(res, "Failed to apply command");
   return res.json();
 }
+// Phase 10 - Command pattern
+export type CommandStatus = "success" | "failed" | "rejected";
+
+export interface CommandLogDto {
+  id: string;
+  command_type: string;
+  device_id: string;
+  payload: Record<string, unknown>;
+  status: CommandStatus;
+  error_message: string | null;
+  created_at: string;
+}
+
+/** 200 (success / failed) and 409 (rejected) both return the logged row. */
+export async function submitCommand(
+  commandType: string,
+  deviceId: string,
+  payload: Record<string, unknown> = {},
+): Promise<CommandLogDto> {
+  const res = await fetch(`${API_BASE}/commands`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ command_type: commandType, device_id: deviceId, payload }),
+  });
+  if (res.ok || res.status === 409) return res.json();
+  throw await readError(res, "Failed to send command");
+}
+
+export async function listCommands(limit = 50): Promise<CommandLogDto[]> {
+  const res = await fetch(`${API_BASE}/commands?limit=${limit}`);
+  if (!res.ok) throw await readError(res, "Failed to load command history");
+  return res.json();
+}
+
+// Phase 11 - Observer (persisted alerts)
+export type AlertSeverity = "info" | "warning" | "critical";
+
+export interface AlertDto {
+  id: string;
+  location_id: string | null;
+  zone_id: string | null;
+  device_id: string | null;
+  severity: AlertSeverity;
+  message: string;
+  event_type: string;
+  status: "active" | "resolved";
+  created_at: string;
+}
+
+export interface AlertQuery {
+  status?: "active" | "resolved" | "all";
+  location_id?: string;
+  zone_id?: string;
+  since?: string;
+  limit?: number;
+}
+
+export async function listAlerts(query: AlertQuery = {}): Promise<AlertDto[]> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== "") params.append(key, String(value));
+  }
+  const qs = params.toString();
+  const res = await fetch(`${API_BASE}/alerts${qs ? `?${qs}` : ""}`);
+  if (!res.ok) throw await readError(res, "Failed to load alerts");
+  return res.json();
+}

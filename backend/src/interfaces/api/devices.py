@@ -9,6 +9,8 @@ from src.application.devices.state_service import ActuatorStateService
 from src.domain.actuators.errors import IllegalTransitionError, UnknownStateError
 from src.domain.devices.family_factory import SimulationFactory, EdgeFactory
 from uuid import UUID
+from src.domain.events.bus import EventBus
+from src.interfaces.api.dependencies import get_event_bus
 from src.application.readings.dto import SamplingDto, SamplingUpdateDto
 from src.domain.sensors.errors import DeviceNotFoundError, InvalidSamplingError
 from src.domain.sensors.sampling import validate_sampling_interval
@@ -31,8 +33,8 @@ def get_device_service(db: Session = Depends(get_db)) -> DeviceFamilyService:
     return service
 
 
-def get_state_service(db: Session = Depends(get_db)) -> ActuatorStateService:
-    return ActuatorStateService.from_session(db)
+def get_state_service(db: Session = Depends(get_db), bus: EventBus = Depends(get_event_bus)) -> ActuatorStateService:
+    return ActuatorStateService.from_session(db, bus)
 
 
 @router.get("", response_model=List[DeviceDto])
