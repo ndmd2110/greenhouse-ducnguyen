@@ -1,6 +1,32 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { fetchOverview, listLocations } from '../../services/api';
 import type { LocationDto, LocationOverviewDto, OverviewZoneDto } from '../../services/api';
+import { useRealtimeEvents } from '../../services/realtime';
+import type { ReadingCreatedPayload, RealtimeEvent } from '../../services/realtime';
+
+// Phase 12: apply a `reading.created` frame to the zone that owns the device (zone_id in the payload).
+function applyReading(overview: LocationOverviewDto, r: ReadingCreatedPayload): LocationOverviewDto {
+  if (!r.zone_id || !overview.zones.some((z) => z.id === r.zone_id)) return overview;
+  return {
+    ...overview,
+    zones: overview.zones.map((zone) => {
+      if (zone.id !== r.zone_id) return zone;
+      const previous = zone.latest_readings.find((x) => x.device_id === r.device_id);
+      const next = {
+        device_id: r.device_id,
+        value: r.value,
+        unit: r.unit,
+        recorded_at: r.recorded_at,
+        tracking_enabled: previous?.tracking_enabled ?? true, // frames only exist when tracking is on
+        sampling_interval_seconds: previous?.sampling_interval_seconds ?? 0,
+      };
+      return {
+        ...zone,
+        latest_readings: [...zone.latest_readings.filter((x) => x.device_id !== r.device_id), next],
+      };
+    }),
+  };
+}
 
 function ZoneCard({ zone }: { zone: OverviewZoneDto }) {
   const readingByDevice = new Map(zone.latest_readings.map((r) => [r.device_id, r]));
@@ -90,6 +116,24 @@ export function OverviewPanel() {
       cancelled = true;
     };
   }, [locationId, refreshTick]);
+
+  // Live updates: readings patch the zone card in place; alerts and actuator state changes
+  // for this location trigger the same single overview fetch as the Refresh button.
+  const onRealtime = useCallback(
+    (event: RealtimeEvent) => {
+      if (event.type === 'reading.created') {
+        const payload = event.payload as ReadingCreatedPayload;
+        setOverview((current) => (current ? applyReading(current, payload) : current));
+        return;
+      }
+      if (event.type === 'alert.created' || event.type === 'actuator.state_changed') {
+        const payload = event.payload as { location_id?: string | null };
+        if (payload.location_id && payload.location_id === locationId) setRefreshTick((t) => t + 1);
+      }
+    },
+    [locationId],
+  );
+  useRealtimeEvents(onRealtime);
 
   const rec = overview?.last_recommendation ?? null;
 

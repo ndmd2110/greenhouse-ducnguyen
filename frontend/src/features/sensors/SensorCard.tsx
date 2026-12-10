@@ -1,8 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { getLatestReading, readSensorNow, updateSampling } from '../../services/api';
 import type { ReadingDto, SensorDto } from '../../services/api';
+import { useRealtimeEvents, useRealtimeStatus } from '../../services/realtime';
+import type { ReadingCreatedPayload, RealtimeEvent } from '../../services/realtime';
 
-// TEMPORARY: Phase 12 replaces this poll with the dashboard WebSocket (reading.created).
+// Phase 12: live values come from `reading.created` on the dashboard WebSocket.
+// This poll is only the fallback while the socket is not connected.
 const POLL_MS = 5000;
 const MIN_INTERVAL_SECONDS = 5;
 
@@ -10,6 +13,7 @@ const SOURCE_STYLES: Record<string, string> = {
   simulation: 'bg-sky-100 text-sky-800',
   mqtt: 'bg-violet-100 text-violet-800',
   vendor: 'bg-amber-100 text-amber-800',
+  http: 'bg-teal-100 text-teal-800',
 };
 
 function formatValue(reading: ReadingDto): string {
@@ -24,6 +28,9 @@ function errorMessage(err: unknown, fallback: string): string {
 export const SensorCard: React.FC<{ sensor: SensorDto }> = ({ sensor }) => {
   const protocol = String(sensor.default_config?.protocol ?? 'simulation');
   const isMqtt = protocol === 'mqtt';
+  const isPush = isMqtt || protocol === 'http'; // the device pushes; "Read now" is not possible
+  const socketStatus = useRealtimeStatus();
+  const live = socketStatus === 'connected';
 
   const [reading, setReading] = useState<ReadingDto | null>(null);
   const [loadingReading, setLoadingReading] = useState<boolean>(true);
@@ -39,6 +46,8 @@ export const SensorCard: React.FC<{ sensor: SensorDto }> = ({ sensor }) => {
   const [saveError, setSaveError] = useState<string | null>(null);
 
   // Latest stored reading comes from the database, so a page refresh keeps the last value.
+  // Loaded once on mount and again whenever the socket (re)connects, to catch up on anything missed.
+  // While the socket is down, the Phase 5 poll runs as the fallback.
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
@@ -55,12 +64,37 @@ export const SensorCard: React.FC<{ sensor: SensorDto }> = ({ sensor }) => {
       }
     };
     void Promise.resolve().then(load);
+    if (live) {
+      return () => {
+        cancelled = true;
+      };
+    }
     const timer = window.setInterval(() => void load(), POLL_MS);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [sensor.id]);
+  }, [sensor.id, live]);
+
+  // Live update: apply `reading.created` for this sensor in place.
+  const onRealtime = useCallback(
+    (event: RealtimeEvent) => {
+      if (event.type !== 'reading.created') return;
+      const payload = event.payload as ReadingCreatedPayload;
+      if (payload.device_id !== sensor.id) return;
+      setReading({
+        device_id: payload.device_id,
+        value: payload.value,
+        unit: payload.unit,
+        source: payload.source,
+        recorded_at: payload.recorded_at,
+      });
+      setLoadingReading(false);
+      setPollError(null);
+    },
+    [sensor.id],
+  );
+  useRealtimeEvents(onRealtime);
 
   const handleReadNow = async () => {
     try {
@@ -128,7 +162,7 @@ export const SensorCard: React.FC<{ sensor: SensorDto }> = ({ sensor }) => {
           </>
         ) : (
           <p className="text-sm italic text-slate-500">
-            {isMqtt ? 'Waiting for the device to send data.' : 'No readings yet.'}
+            {isPush ? 'Waiting for the device to send data.' : 'No readings yet.'}
           </p>
         )}
         {pollError && <p className="mt-1 text-xs text-red-500">Refresh failed: {pollError}</p>}
@@ -138,13 +172,15 @@ export const SensorCard: React.FC<{ sensor: SensorDto }> = ({ sensor }) => {
         <button
           type="button"
           onClick={() => void handleReadNow()}
-          disabled={readingBusy || isMqtt}
-          title={isMqtt ? 'MQTT devices push their readings; they cannot be read on demand.' : undefined}
+          disabled={readingBusy || isPush}
+          title={isPush ? 'This device pushes its own readings (MQTT or device HTTP); it cannot be read on demand.' : undefined}
           className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded disabled:opacity-50 transition"
         >
           {readingBusy ? 'Reading...' : 'Read now'}
         </button>
-        <span className="text-xs text-slate-400">Auto-refreshes every {POLL_MS / 1000}s (temporary polling)</span>
+        <span className={`text-xs ${live ? 'text-emerald-600' : 'text-slate-400'}`}>
+          {live ? 'Live via WebSocket' : `Socket ${socketStatus}: polling every ${POLL_MS / 1000}s`}
+        </span>
       </div>
       {readError && <p className="text-xs text-red-500 mb-2">Error: {readError}</p>}
 
@@ -182,7 +218,12 @@ export const SensorCard: React.FC<{ sensor: SensorDto }> = ({ sensor }) => {
         </div>
         {isMqtt && (
           <p className="mt-2 text-xs text-slate-400">
-            MQTT device: the backend stores this interval, the controller honors it (Phase 12).
+            MQTT device: when a broker is configured, saving publishes a retained config message the controller follows.
+          </p>
+        )}
+        {protocol === 'http' && (
+          <p className="mt-2 text-xs text-slate-400">
+            HTTP device: the controller reads this with GET /api/devices/{'{id}'}/sampling and posts on its own clock.
           </p>
         )}
         {saveError && <p className="mt-2 text-xs text-red-500">Error: {saveError}</p>}

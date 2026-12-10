@@ -28,6 +28,9 @@ services:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-minhduc456}@postgres:5432/${POSTGRES_DB:-greenhouse}
       # Never silently fall back to SQLite inside Docker.
       ALLOW_SQLITE_FALLBACK: "false"
+      # Phase 12: empty = no broker (the course demo). To use MQTT set
+      # MQTT_BROKER_URL=mqtt://mosquitto:1883 in .env and start with `--profile mqtt`.
+      MQTT_BROKER_URL: ${MQTT_BROKER_URL:-}
     # Apply Alembic migrations (incl. automation_rules) before the API starts.
     command: sh -c "alembic upgrade head && uvicorn src.main:app --host 0.0.0.0 --port 8000 --reload"
     ports:
@@ -60,6 +63,16 @@ services:
       - /app/node_modules   # keep the container's installed modules; don't let the bind mount hide them
     depends_on:
       - backend
+
+  # Phase 12 (optional): only starts with `docker compose --profile mqtt up`.
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: mosquitto
+    profiles: ["mqtt"]
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
 
 volumes:
   pgdata:

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { getLocationConfig, listAlerts, listLocations } from "../../services/api";
 import type { AlertDto, AlertSeverity, LocationDto, ZoneDto } from "../../services/api";
+import { useRealtimeEvents, useRealtimeStatus } from "../../services/realtime";
+import type { RealtimeEvent } from "../../services/realtime";
 
 const POLL_MS = 5000;
 
@@ -18,6 +20,7 @@ export function EventFeed() {
   const [zoneId, setZoneId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [lastPoll, setLastPoll] = useState<Date | null>(null);
+  const live = useRealtimeStatus() === "connected";
 
   // Filter options
   useEffect(() => {
@@ -34,7 +37,8 @@ export function EventFeed() {
       .catch(() => setZones([]));
   }, [locationId]);
 
-  // DB-backed feed, polled every 5 seconds (Phase 12 swaps this for the WebSocket)
+  // DB-backed feed. Phase 12: `alert.created` on the WebSocket triggers a reload;
+  // the 5-second poll is only the fallback while the socket is down.
   const poll = useCallback(async () => {
     try {
       const rows = await listAlerts({
@@ -53,9 +57,18 @@ export function EventFeed() {
 
   useEffect(() => {
     void Promise.resolve().then(poll);
+    if (live) return;
     const timer = window.setInterval(() => void poll(), POLL_MS);
     return () => window.clearInterval(timer);
-  }, [poll]);
+  }, [poll, live]);
+
+  const onRealtime = useCallback(
+    (event: RealtimeEvent) => {
+      if (event.type === "alert.created") void poll(); // the alerts table stays the source of truth
+    },
+    [poll],
+  );
+  useRealtimeEvents(onRealtime);
 
   const zoneName = new Map(zones.map((z) => [z.id, z.name]));
   const locationName = new Map(locations.map((l) => [l.id, l.name]));
@@ -66,7 +79,8 @@ export function EventFeed() {
         <div>
           <h2 className="text-xl font-bold text-gray-800">Event feed</h2>
           <p className="text-sm text-gray-500">
-            Active alerts from the event bus (Observer pattern). Refreshes every 5 seconds
+            Active alerts from the event bus (Observer pattern).{" "}
+            {live ? "Live via WebSocket" : "Socket down: refreshing every 5 seconds"}
             {lastPoll ? ` · last update ${lastPoll.toLocaleTimeString()}` : ""}.
           </p>
         </div>

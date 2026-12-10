@@ -218,7 +218,7 @@ export interface ReadingDto {
   device_id: string;
   value: number;
   unit: string;
-  source: "simulation" | "mqtt" | "vendor" | string;
+  source: "simulation" | "mqtt" | "vendor" | "http" | string;
   recorded_at: string; // ISO-8601
 }
 
@@ -248,6 +248,13 @@ export async function getReadings(sensorId: string, limit = 20): Promise<Reading
 export async function getLatestReading(sensorId: string): Promise<ReadingDto | null> {
   const readings = await getReadings(sensorId, 1);
   return readings[0] ?? null;
+}
+
+// Phase 12 device HTTP: what an ESP32 with protocol=http reads before posting readings.
+export async function getSampling(deviceId: string): Promise<SamplingDto> {
+  const res = await fetch(`${API_BASE}/devices/${deviceId}/sampling`);
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
 }
 
 export async function updateSampling(
